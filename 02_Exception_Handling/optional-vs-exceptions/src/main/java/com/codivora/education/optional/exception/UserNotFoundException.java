@@ -1,0 +1,9 @@
+package com.codivora.education.optional.exception;
+
+public class UserNotFoundException extends RuntimeException {
+  private static final long serialVersionUID = 1L;
+
+  public UserNotFoundException(String id) {
+    super("no user found with id " + id);
+  }
+}
