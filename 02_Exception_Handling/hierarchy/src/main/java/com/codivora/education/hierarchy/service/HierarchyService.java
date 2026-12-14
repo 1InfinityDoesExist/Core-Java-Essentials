@@ -5,6 +5,7 @@ import com.codivora.education.hierarchy.dto.DecisionRequest;
 import com.codivora.education.hierarchy.dto.DecisionResponse;
 import com.codivora.education.hierarchy.dto.TreeResponse;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -87,14 +88,19 @@ public class HierarchyService {
     if (type.contains(".")) {
       return loadOrThrow(type);
     }
-    for (String prefix : PACKAGES) {
-      try {
-        return Class.forName(prefix + type);
-      } catch (ClassNotFoundException ignored) {
-        continue;
-      }
+    return PACKAGES.stream()
+        .map(prefix -> tryLoad(prefix + type))
+        .flatMap(Optional::stream)
+        .findFirst()
+        .orElseThrow(() -> new IllegalArgumentException("unknown throwable type: " + type));
+  }
+
+  private Optional<Class<?>> tryLoad(String fullyQualified) {
+    try {
+      return Optional.of(Class.forName(fullyQualified));
+    } catch (ClassNotFoundException ignored) {
+      return Optional.empty();
     }
-    throw new IllegalArgumentException("unknown throwable type: " + type);
   }
 
   private Class<?> loadOrThrow(String fullyQualified) {

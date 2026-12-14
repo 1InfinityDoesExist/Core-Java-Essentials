@@ -6,37 +6,43 @@ import com.codivora.education.compare.dto.SortedEmployeesResponse;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import org.springframework.stereotype.Service;
 
 @Service
 public class ComparatorOrderingService {
+  private record SortStrategy(Comparator<Employee> comparator, String note) {}
+
+  private static final Map<String, SortStrategy> STRATEGIES =
+      Map.of(
+          "name",
+          new SortStrategy(
+              null, "sort(null) uses the class's natural order from Comparable.compareTo (by name)"),
+          "salary-desc",
+          new SortStrategy(
+              Comparator.comparingLong(Employee::salary).reversed(),
+              "Comparator.comparingLong(...).reversed() sorts by salary, highest first"),
+          "department-then-salary",
+          new SortStrategy(
+              Comparator.comparing(Employee::department)
+                  .thenComparing(Comparator.comparingLong(Employee::salary).reversed()),
+              "comparing(department).thenComparing(salary desc) breaks ties within a department"),
+          "age",
+          new SortStrategy(
+              Comparator.comparingInt(Employee::age),
+              "comparingInt(age) sorts youngest first with no overflow risk"));
+
   public SortedEmployeesResponse sort(String by) {
+    SortStrategy strategy =
+        Optional.ofNullable(STRATEGIES.get(by))
+            .orElseThrow(
+                () ->
+                    new IllegalArgumentException(
+                        "by must be one of: name, salary-desc, department-then-salary, age"));
     List<Employee> employees = sampleEmployees();
-    String note;
-    switch (by) {
-      case "name" -> {
-        employees.sort(null);
-        note = "sort(null) uses the class's natural order from Comparable.compareTo (by name)";
-      }
-      case "salary-desc" -> {
-        employees.sort(Comparator.comparingLong(Employee::salary).reversed());
-        note = "Comparator.comparingLong(...).reversed() sorts by salary, highest first";
-      }
-      case "department-then-salary" -> {
-        employees.sort(
-            Comparator.comparing(Employee::department)
-                .thenComparing(Comparator.comparingLong(Employee::salary).reversed()));
-        note = "comparing(department).thenComparing(salary desc) breaks ties within a department";
-      }
-      case "age" -> {
-        employees.sort(Comparator.comparingInt(Employee::age));
-        note = "comparingInt(age) sorts youngest first with no overflow risk";
-      }
-      default ->
-          throw new IllegalArgumentException(
-              "by must be one of: name, salary-desc, department-then-salary, age");
-    }
-    return new SortedEmployeesResponse(by, employees, note);
+    employees.sort(strategy.comparator());
+    return new SortedEmployeesResponse(by, employees, strategy.note());
   }
 
   public OverflowTrapResponse overflowTrap() {

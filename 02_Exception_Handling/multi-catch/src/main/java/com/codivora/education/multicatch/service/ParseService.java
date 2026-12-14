@@ -1,15 +1,33 @@
 package com.codivora.education.multicatch.service;
 
 import com.codivora.education.multicatch.dto.ParseResponse;
-import java.util.Set;
+import java.util.Map;
 import org.springframework.stereotype.Service;
 
 @Service
 public class ParseService {
-  private static final Set<String> KNOWN = Set.of("number", "array", "divide", "null");
+  private static final Map<String, Runnable> TRIGGERS =
+      Map.of(
+          "number",
+          () -> Integer.parseInt("not-a-number"),
+          "array",
+          () -> {
+            int[] slots = new int[2];
+            int unused = slots[5];
+          },
+          "divide",
+          () -> {
+            int zero = "".length();
+            int unused = 1 / zero;
+          },
+          "null",
+          () -> {
+            String value = null;
+            value.length();
+          });
 
   public ParseResponse process(String kind) {
-    if (!KNOWN.contains(kind)) {
+    if (!TRIGGERS.containsKey(kind)) {
       throw new IllegalArgumentException("kind must be one of: number, array, divide, null");
     }
     try {
@@ -33,21 +51,6 @@ public class ParseService {
   }
 
   private void trigger(String kind) {
-    switch (kind) {
-      case "number" -> Integer.parseInt("not-a-number");
-      case "array" -> {
-        int[] slots = new int[2];
-        int unused = slots[5];
-      }
-      case "divide" -> {
-        int zero = "".length();
-        int unused = 1 / zero;
-      }
-      case "null" -> {
-        String value = null;
-        value.length();
-      }
-      default -> throw new IllegalArgumentException("unreachable");
-    }
+    TRIGGERS.get(kind).run();
   }
 }

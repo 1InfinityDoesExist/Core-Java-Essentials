@@ -1,6 +1,7 @@
 package com.codivora.education.ordering.service;
 
 import com.codivora.education.ordering.domain.LruCache;
+import com.codivora.education.ordering.dto.LruOperation;
 import com.codivora.education.ordering.dto.LruRequest;
 import com.codivora.education.ordering.dto.LruResponse;
 import com.codivora.education.ordering.dto.OrderResponse;
@@ -10,11 +11,20 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.TreeMap;
+import java.util.function.BiConsumer;
+import java.util.stream.IntStream;
 import org.springframework.stereotype.Service;
 
 @Service
 public class MapOrderingService {
+  private static final Map<String, BiConsumer<LruCache<String, String>, LruOperation>>
+      CACHE_OPERATIONS =
+          Map.of(
+              "put", (cache, operation) -> cache.put(operation.key(), operation.value()),
+              "get", (cache, operation) -> cache.get(operation.key()));
+
   public LruResponse runLru(LruRequest request) {
     if (request.capacity() < 1 || request.capacity() > 10_000) {
       throw new IllegalArgumentException("capacity must be between 1 and 10000");
@@ -26,15 +36,13 @@ public class MapOrderingService {
     request
         .operations()
         .forEach(
-            operation -> {
-              if ("put".equalsIgnoreCase(operation.type())) {
-                cache.put(operation.key(), operation.value());
-              } else if ("get".equalsIgnoreCase(operation.type())) {
-                cache.get(operation.key());
-              } else {
-                throw new IllegalArgumentException("operation type must be put or get");
-              }
-            });
+            operation ->
+                Optional.ofNullable(operation.type())
+                    .map(String::toLowerCase)
+                    .map(CACHE_OPERATIONS::get)
+                    .orElseThrow(
+                        () -> new IllegalArgumentException("operation type must be put or get"))
+                    .accept(cache, operation));
     return new LruResponse(
         request.capacity(),
         new ArrayList<>(cache.keySet()),
@@ -46,12 +54,12 @@ public class MapOrderingService {
   public OrderResponse insertionOrder(List<String> keys) {
     Map<String, Integer> linked = new LinkedHashMap<>();
     Map<String, Integer> hashed = new HashMap<>();
-    int position = 0;
-    for (String key : keys) {
-      linked.put(key, position);
-      hashed.put(key, position);
-      position++;
-    }
+    IntStream.range(0, keys.size())
+        .forEach(
+            position -> {
+              linked.put(keys.get(position), position);
+              hashed.put(keys.get(position), position);
+            });
     return new OrderResponse(
         new ArrayList<>(linked.keySet()),
         new ArrayList<>(hashed.keySet()),
